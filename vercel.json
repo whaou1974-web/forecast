@@ -1,0 +1,6 @@
+{
+  "crons": [
+    { "path": "/api/foot?run=matin", "schedule": "0 5 * * *" },
+    { "path": "/api/foot?run=soir", "schedule": "0 17 * * *" }
+  ]
+}

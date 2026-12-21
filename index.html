@@ -35,6 +35,11 @@
   <nav id="tabs" role="tablist"></nav>
   <p id="msg" class="doux" role="status"></p>
   <div id="app" hidden>
+    <section id="foot" hidden>
+      <h2>Pronostics de l'algorithme</h2>
+      <p id="footinfo" class="doux"></p>
+      <div id="footlist"></div>
+    </section>
     <h2>Matchs</h2>
     <div id="matches"></div>
     <h2>Classement</h2>
@@ -79,11 +84,38 @@ async function load() {
     if (mine !== request) return;
     $('app').hidden = false;
     $('msg').textContent = '';
+    loadFoot();
     $('matches').replaceChildren(...data.matches.map(card));
     if (!data.matches.length) $('matches').append(el('p', { className:'doux' }, 'Aucun match pour ce sport.'));
     $('ranking').replaceChildren(...data.ranking.map(r => el('li', {}, `${r.name} : ${r.pts} pt${r.pts > 1 ? 's' : ''}`)));
   } catch (e) {
     if (mine === request) { $('app').hidden = true; $('msg').textContent = e.message; }
+  }
+}
+
+async function loadFoot() {
+  $('foot').hidden = sport !== 'football';
+  if (sport !== 'football') return;
+  $('footinfo').textContent = 'Chargement…';
+  try {
+    const r = await fetch('/api/foot', { headers: { 'x-group-code': $('code').value } });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data.competitions) throw new Error(data.error || 'Pronostics indisponibles.');
+    $('footinfo').textContent = data.updated_at
+      ? `Mis à jour le ${new Date(data.updated_at).toLocaleString('fr-FR', { dateStyle:'medium', timeStyle:'short' })}. Données : football-data.org. Estimations statistiques, sans garantie.`
+      : 'Première mise à jour en cours, recharge dans une minute.';
+    const pc = x => Math.round(x * 100) + ' %';
+    $('footlist').replaceChildren(...data.competitions.map((c, i) =>
+      el('details', { className:'card', open: i === 0 },
+        el('summary', {}, `${c.name} (${c.matches.length})`),
+        ...c.matches.map(m => el('p', {},
+          el('strong', {}, `${m.home} - ${m.away}`), el('br'),
+          el('span', { className:'doux' }, new Date(m.date).toLocaleString('fr-FR', { dateStyle:'medium', timeStyle:'short' })), el('br'),
+          `1 : ${pc(m.p1)} · N : ${pc(m.pn)} · 2 : ${pc(m.p2)} · score probable ${m.score[0]}-${m.score[1]}`,
+          ...(m.sample < 5 ? [el('br'), el('span', { className:'doux' }, 'Peu de matchs joués : fiabilité faible.')] : []))))));
+  } catch (e) {
+    $('footinfo').textContent = e.message;
+    $('footlist').replaceChildren();
   }
 }
 
@@ -158,6 +190,7 @@ $('player').value = store.get('player');
 $('code').value = store.get('code');
 // Ajouter les nouveautés en haut de la liste.
 const JOURNAL = [
+  ['21 décembre 2026', 'Football : pronostics calculés sur les matchs réels, mis à jour deux fois par jour.'],
   ['21 décembre 2026', 'Ouverture du code de Forecast : onglets par sport (46 au total, dont la NHL), pronostics et classement.'],
 ];
 for (const [date, texte] of JOURNAL) $('journal').append(el('li', {}, el('strong', {}, date), ' : ' + texte));

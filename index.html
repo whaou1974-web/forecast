@@ -13,7 +13,7 @@
   h1 { margin:0 0 12px; } h2 { font-size:1.05rem; margin:24px 0 8px; }
   input, button { font:inherit; padding:8px 10px; border:1px solid var(--bord); border-radius:8px; background:var(--carte); color:var(--texte); }
   button { cursor:pointer; background:var(--accent); color:var(--sur); border-color:var(--accent); }
-  nav { display:flex; gap:6px; overflow-x:auto; margin:12px 0; }
+  nav { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0; }
   nav button { background:var(--carte); color:var(--texte); border-color:var(--bord); white-space:nowrap; }
   nav button[aria-selected=true] { background:var(--accent); color:var(--sur); }
   .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
@@ -44,7 +44,8 @@
   </div>
 </main>
 <script>
-const SPORTS = { football:'⚽ Football', rugby:'🏉 Rugby', tennis:'🎾 Tennis', basket:'🏀 Basket', handball:'🤾 Handball', nhl:'🏒 NHL', f1:'🏎️ F1' };
+const SPORTS = { football:'⚽ Football', rugby:'🏉 Rugby à XV', rugby13:'🏉 Rugby à XIII', tennis:'🎾 Tennis', basket:'🏀 Basket', handball:'🤾 Handball', volley:'🏐 Volley', beachvolley:'🏖️ Beach-volley', nhl:'🏒 NHL', hockey:'🏒 Hockey sur glace', gazon:'🏑 Hockey sur gazon', baseball:'⚾ Baseball', nfl:'🏈 Foot américain', aussie:'🏉 Foot australien', futsal:'⚽ Futsal', beachsoccer:'🏖️ Beach soccer', waterpolo:'🤽 Water-polo', floorball:'🏑 Floorball', netball:'🏐 Netball', tennistable:'🏓 Tennis de table', badminton:'🏸 Badminton', squash:'🎾 Squash', padel:'🎾 Padel', snooker:'🎱 Snooker', flechettes:'🎯 Fléchettes', esport:'🎮 E-sport', cricket:'🏏 Cricket', boxe:'🥊 Boxe', mma:'🥋 MMA', judo:'🥋 Judo', echecs:'♟️ Échecs', f1:'🏎️ F1', motogp:'🏍️ MotoGP', rallye:'🚗 Rallye', auto:'🏁 Autres courses auto', cyclisme:'🚴 Cyclisme', golf:'⛳ Golf', athletisme:'🏃 Athlétisme', natation:'🏊 Natation', ski:'⛷️ Ski alpin', nordique:'🎿 Ski nordique', biathlon:'🎯 Biathlon', saut:'🎿 Saut à ski', patinage:'⛸️ Patinage', surf:'🏄 Surf', voile:'⛵ Voile', hippisme:'🏇 Courses hippiques' };
+const WINNER_ONLY = ['cricket', 'boxe', 'mma', 'judo', 'echecs', 'f1', 'motogp', 'rallye', 'auto', 'cyclisme', 'golf', 'athletisme', 'natation', 'ski', 'nordique', 'biathlon', 'saut', 'patinage', 'surf', 'voile', 'hippisme'];
 const $ = id => document.getElementById(id);
 const store = { get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
                 set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
@@ -90,17 +91,17 @@ async function send(body) {
 }
 
 function inputs(values = {}) {
-  if (sport === 'f1') return [el('input', { name:'winner', placeholder:'Vainqueur', required:true, value: values.winner || '' })];
+  if (WINNER_ONLY.includes(sport)) return [el('input', { name:'winner', placeholder:'Vainqueur', required:true, value: values.winner || '' })];
   return ['home_score', 'away_score'].map((name, i) =>
     el('input', { name, type:'number', min:0, max:300, required:true, ariaLabel:'Score équipe ' + (i + 1), value: values[name] ?? '' }));
 }
 
-const shown = p => sport === 'f1' ? p.winner : `${p.home_score} - ${p.away_score}`;
+const shown = p => WINNER_ONLY.includes(sport) ? p.winner : `${p.home_score} - ${p.away_score}`;
 
 function card(m) {
-  const done = sport === 'f1' ? m.winner : m.home_score != null;
+  const done = WINNER_ONLY.includes(sport) ? m.winner : m.home_score != null;
   const box = el('div', { className:'card' },
-    el('strong', {}, sport === 'f1' ? m.title : `${m.title} - ${m.away}`),
+    el('strong', {}, WINNER_ONLY.includes(sport) ? m.title : `${m.title} - ${m.away}`),
     el('div', { className:'doux' }, new Date(m.starts_at).toLocaleString('fr-FR', { dateStyle:'medium', timeStyle:'short' })));
   if (done) box.append(el('div', {}, 'Résultat : ' + shown(m)));
   if (m.locked) for (const p of m.predictions)
@@ -119,10 +120,10 @@ function card(m) {
 }
 
 function addForm() {
-  const f1 = sport === 'f1';
+  const solo = WINNER_ONLY.includes(sport);
   $('add').replaceChildren(
-    el('input', { name:'title', placeholder: f1 ? 'Grand Prix' : 'Équipe ou joueur 1', required:true, maxLength:60 }),
-    ...(f1 ? [] : [el('input', { name:'away', placeholder:'Équipe ou joueur 2', required:true, maxLength:60 })]),
+    el('input', { name:'title', placeholder: solo ? 'Événement (course, combat…)' : 'Équipe ou joueur 1', required:true, maxLength:60 }),
+    ...(solo ? [] : [el('input', { name:'away', placeholder:'Équipe ou joueur 2', required:true, maxLength:60 })]),
     el('input', { name:'starts_at', type:'datetime-local', required:true, ariaLabel:'Date et heure' }),
     el('button', {}, 'Ajouter'));
 }

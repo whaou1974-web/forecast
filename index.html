@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forecast</title>
+<style>
+  :root { --fond:#f4f6f8; --carte:#fff; --texte:#14181f; --doux:#5b6472; --bord:#dde2e8; --accent:#0b6e4f; --sur:#fff; }
+  @media (prefers-color-scheme: dark) { :root { --fond:#0f1217; --carte:#191e26; --texte:#eef1f5; --doux:#9aa4b2; --bord:#2c333e; --accent:#4cc79b; --sur:#08130f; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--fond); color:var(--texte); font-family:system-ui,sans-serif; }
+  main { max-width:640px; margin:0 auto; padding:16px; }
+  h1 { margin:0 0 12px; } h2 { font-size:1.05rem; margin:24px 0 8px; }
+  input, button { font:inherit; padding:8px 10px; border:1px solid var(--bord); border-radius:8px; background:var(--carte); color:var(--texte); }
+  button { cursor:pointer; background:var(--accent); color:var(--sur); border-color:var(--accent); }
+  nav { display:flex; gap:6px; overflow-x:auto; margin:12px 0; }
+  nav button { background:var(--carte); color:var(--texte); border-color:var(--bord); white-space:nowrap; }
+  nav button[aria-selected=true] { background:var(--accent); color:var(--sur); }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .card { background:var(--carte); border:1px solid var(--bord); border-radius:12px; padding:12px; margin-bottom:8px; }
+  .doux { color:var(--doux); font-size:.9rem; }
+  input[type=number] { width:70px; }
+  ol { padding-left:20px; }
+  #msg { min-height:1.4em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Forecast</h1>
+  <form id="who" class="row">
+    <input id="player" placeholder="Ton pseudo" maxlength="60" required>
+    <input id="code" type="password" placeholder="Code du groupe" required>
+    <button>Entrer</button>
+  </form>
+  <nav id="tabs" role="tablist"></nav>
+  <p id="msg" class="doux" role="status"></p>
+  <div id="app" hidden>
+    <h2>Matchs</h2>
+    <div id="matches"></div>
+    <h2>Classement</h2>
+    <ol id="ranking"></ol>
+    <h2>Ajouter un match</h2>
+    <form id="add" class="card row"></form>
+  </div>
+</main>
+<script>
+const SPORTS = { football:'⚽ Football', rugby:'🏉 Rugby', tennis:'🎾 Tennis', basket:'🏀 Basket', handball:'🤾 Handball', nhl:'🏒 NHL', f1:'🏎️ F1' };
+const $ = id => document.getElementById(id);
+const store = { get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
+                set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+let sport = 'football';
+let request = 0;
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+async function api(body) {
+  const q = new URLSearchParams({ sport, player: $('player').value.trim() });
+  const r = await fetch(body ? '/api' : '/api?' + q, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'x-group-code': $('code').value, 'content-type': 'application/json' },
+    body: body && JSON.stringify(body)
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || 'Erreur ' + r.status);
+  return data;
+}
+
+async function load() {
+  const mine = ++request;
+  try {
+    const data = await api();
+    if (mine !== request) return;
+    $('app').hidden = false;
+    $('msg').textContent = '';
+    $('matches').replaceChildren(...data.matches.map(card));
+    if (!data.matches.length) $('matches').append(el('p', { className:'doux' }, 'Aucun match pour ce sport.'));
+    $('ranking').replaceChildren(...data.ranking.map(r => el('li', {}, `${r.name} : ${r.pts} pt${r.pts > 1 ? 's' : ''}`)));
+  } catch (e) {
+    if (mine === request) { $('app').hidden = true; $('msg').textContent = e.message; }
+  }
+}
+
+async function send(body) {
+  try { await api(body); await load(); return true; }
+  catch (e) { $('msg').textContent = e.message; alert(e.message); return false; }
+}
+
+function inputs(values = {}) {
+  if (sport === 'f1') return [el('input', { name:'winner', placeholder:'Vainqueur', required:true, value: values.winner || '' })];
+  return ['home_score', 'away_score'].map((name, i) =>
+    el('input', { name, type:'number', min:0, max:300, required:true, ariaLabel:'Score équipe ' + (i + 1), value: values[name] ?? '' }));
+}
+
+const shown = p => sport === 'f1' ? p.winner : `${p.home_score} - ${p.away_score}`;
+
+function card(m) {
+  const done = sport === 'f1' ? m.winner : m.home_score != null;
+  const box = el('div', { className:'card' },
+    el('strong', {}, sport === 'f1' ? m.title : `${m.title} - ${m.away}`),
+    el('div', { className:'doux' }, new Date(m.starts_at).toLocaleString('fr-FR', { dateStyle:'medium', timeStyle:'short' })));
+  if (done) box.append(el('div', {}, 'Résultat : ' + shown(m)));
+  if (m.locked) for (const p of m.predictions)
+    box.append(el('div', { className:'doux' }, `${p.player} : ${shown(p)}${done ? ` (${p.points} pt)` : ''}`));
+  if (!done) {
+    const player = $('player').value.trim();
+    const form = el('form', { className:'row' }, ...inputs(m.locked ? {} : m.predictions.find(p => p.player === player)),
+      el('button', {}, m.locked ? 'Saisir le résultat' : 'Pronostiquer'));
+    form.onsubmit = e => {
+      e.preventDefault();
+      send({ ...Object.fromEntries(new FormData(form)), action: m.locked ? 'result' : 'predict', id: m.id, player });
+    };
+    box.append(form);
+  }
+  return box;
+}
+
+function addForm() {
+  const f1 = sport === 'f1';
+  $('add').replaceChildren(
+    el('input', { name:'title', placeholder: f1 ? 'Grand Prix' : 'Équipe ou joueur 1', required:true, maxLength:60 }),
+    ...(f1 ? [] : [el('input', { name:'away', placeholder:'Équipe ou joueur 2', required:true, maxLength:60 })]),
+    el('input', { name:'starts_at', type:'datetime-local', required:true, ariaLabel:'Date et heure' }),
+    el('button', {}, 'Ajouter'));
+}
+
+function select(key) {
+  sport = key;
+  for (const b of $('tabs').children) b.ariaSelected = String(b.dataset.sport === key);
+  $('matches').replaceChildren(); $('ranking').replaceChildren();
+  addForm();
+  if ($('code').value && $('player').value.trim()) load();
+}
+
+for (const [key, label] of Object.entries(SPORTS)) {
+  const b = el('button', { type:'button', role:'tab', onclick: () => select(key) }, label);
+  b.dataset.sport = key;
+  $('tabs').append(b);
+}
+$('add').onsubmit = async e => {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  const date = new Date(data.starts_at);
+  if (await send({ ...data, starts_at: date.toISOString(), action:'match', sport })) e.target.reset();
+};
+$('who').onsubmit = e => {
+  e.preventDefault();
+  store.set('player', $('player').value); store.set('code', $('code').value);
+  load();
+};
+$('player').value = store.get('player');
+$('code').value = store.get('code');
+select(sport);
+</script>
+</body>
+</html>

@@ -2,4 +2,4 @@
 
 Pronostics sportifs entre amis (Vercel + Neon).
 
-Variables Vercel : `DATABASE_URL`, `GROUP_CODE`, `FOOTBALL_DATA_TOKEN` (clé gratuite football-data.org).
+Variables Vercel : `DATABASE_URL`, `GROUP_CODE`, Clé football-data.org : variable `FOOTBALL_DATA_TOKEN` ou table `fc_config`.

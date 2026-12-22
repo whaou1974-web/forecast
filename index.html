@@ -29,12 +29,12 @@
   <h1>Forecast</h1>
   <nav id="tabs" role="tablist"></nav>
   <p id="msg" class="doux" role="status"></p>
-  <div id="app" hidden>
     <section id="foot" hidden>
       <h2>Pronostics de l'algorithme</h2>
       <p id="footinfo" class="doux"></p>
       <div id="footlist"></div>
     </section>
+  <div id="app" hidden>
     <h2>Matchs</h2>
     <div id="matches"></div>
     <h2>Mes points</h2>
@@ -73,17 +73,18 @@ async function api(body) {
 
 async function load() {
   const mine = ++request;
+  $('msg').textContent = 'Chargement…';
+  loadFoot();
   try {
     const data = await api();
     if (mine !== request) return;
     $('app').hidden = false;
     $('msg').textContent = '';
-    loadFoot();
     $('matches').replaceChildren(...data.matches.map(card));
     if (!data.matches.length) $('matches').append(el('p', { className:'doux' }, 'Aucun match pour ce sport.'));
     $('ranking').replaceChildren(...data.ranking.map(r => el('li', {}, `${r.pts} pt${r.pts > 1 ? 's' : ''}`)));
   } catch (e) {
-    if (mine === request) { $('app').hidden = true; $('msg').textContent = e.message; }
+    if (mine === request) { $('app').hidden = true; $('msg').textContent = 'Le serveur ne répond pas : ' + e.message; }
   }
 }
 

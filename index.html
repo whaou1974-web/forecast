@@ -35,6 +35,10 @@
   .fiche textarea { width:100%; font:inherit; background:var(--carte); color:var(--texte); border:1px solid var(--bord); border-radius:8px; }
   .note { display:flex; justify-content:space-between; gap:8px; align-items:center; margin:4px 0; }
   .note select { font:inherit; background:var(--carte); color:var(--texte); }
+  .crits { display:grid; grid-template-columns:repeat(auto-fit,minmax(105px,1fr)); gap:6px; margin:8px 0; }
+  .crits > div { border:1px solid var(--bord); border-radius:8px; padding:6px; text-align:center; font-size:.85rem; }
+  .crits > div.win { border-color:var(--accent); }
+  .team { border-top:1px solid var(--bord); padding:6px 0; font-size:.9rem; }
   .verdict { border:2px solid var(--accent); border-radius:8px; padding:8px; margin-top:10px; }
 </style>
 </head>
@@ -150,7 +154,29 @@ function details(m) {
 const AUTO = ['nhl', 'basket', 'nfl', 'baseball', 'aussie', 'rugby', 'rugby13', 'mma', 'f1'];
 const when = d => new Date(d).toLocaleString('fr-FR', { dateStyle:'medium', timeStyle:'short' });
 
+const percent = x => x == null ? '–' : Math.round(x * 100) + ' %';
+
+function nhlCard(e) {
+  const text = e.level ? `${e.names[e.side]} : niveau ${e.level}` : `Pas de choix : critères partagés ou insuffisants.`;
+  return el('details', { className:'match' },
+    el('summary', {}, el('strong', {}, e.title), el('br'), el('span', { className:'doux' }, when(e.date)), el('br'),
+      el('span', {}, e.level ? `${e.level} · ${e.names[e.side]}` : 'Pas de choix')),
+    el('div', { className:'verdict' }, el('strong', {}, text),
+      el('div', {}, `Critères : ${e.names[0]} ${e.score[0]} · ${e.names[1]} ${e.score[1]}`)),
+    el('div', { className:'crits' }, ...e.criteria.map(c => el('div', { className: c.pick ? 'win' : '' },
+      el('div', { className:'doux' }, c.label),
+      el('strong', {}, c.pick === 1 ? e.names[0] : c.pick === -1 ? e.names[1] : 'Neutre'),
+      el('div', {}, `${c.home} · ${c.away}`)))),
+    ...e.teams.map((t, i) => el('div', { className:'team' },
+      el('strong', {}, `${e.names[i]} (${i ? 'extérieur' : 'domicile'}) · ${t.rested ? 'reposé' : 'a joué la veille'}`),
+      el('div', {}, t.goalie ? `Gardien le plus titularisé : ${t.goalie.name} · victoires ${percent(t.goalie.wins)} (${t.goalie.record}) · arrêts ${t.goalie.saves == null ? '–' : (t.goalie.saves * 100).toFixed(1).replace('.', ',') + ' %'}` : 'Gardien : non disponible'),
+      el('details', {}, el('summary', {}, '5 meilleurs marqueurs'),
+        ...t.top.map(p => el('div', {}, `${p.name} : ${p.points} pts (${p.goals} buts)`))))),
+    el('p', { className:'doux' }, 'A : au moins 3 critères, aucun pour l’adversaire. B : 2 critères, aucun pour l’adversaire. Le gardien et le repos sont affichés mais ne comptent pas. Aucun résultat garanti.'));
+}
+
 function autoCard(e) {
+  if (e.criteria) return nhlCard(e);
   const best = e.p ? Math.max(...e.p) : 0, who = e.p ? e.names[e.p.indexOf(best)] : '';
   const duo = e.names.length === 2;
   const decision = !e.p ? 'Pas de pronostic : bilans indisponibles.'
@@ -177,7 +203,7 @@ async function loadAuto(current) {
     if (!r.ok || !data.events) throw new Error(data.error || 'Erreur ' + r.status);
     if (data.error) throw new Error('Source indisponible pour le moment.');
     $('footinfo').textContent = !data.updated_at ? 'Première mise à jour en cours, recharge dans une minute.'
-      : `Mis à jour le ${when(data.updated_at)}. Données : ${current === 'f1' ? 'Jolpica' : 'ESPN'}.` + (data.events.length ? '' : ' Aucun événement dans les prochains jours (intersaison ou trêve).');
+      : `Mis à jour le ${when(data.updated_at)}. Données : ${current === 'f1' ? 'Jolpica' : current === 'nhl' ? 'NHL' : 'ESPN'}.` + (data.events.length ? '' : ' Aucun événement dans les prochains jours (intersaison ou trêve).');
     $('footlist').replaceChildren(...data.events.slice(0, 60).map(e => el('div', { className:'card' }, autoCard(e))));
   } catch (e) {
     if (current === sport) $('footinfo').textContent = e.message;
@@ -343,6 +369,7 @@ $('add').onsubmit = async e => {
 };
 // Ajouter les nouveautés en haut de la liste.
 const JOURNAL = [
+  ['22 décembre 2026', 'NHL : méthode à 5 critères sur les données officielles de la ligue.'],
   ['22 décembre 2026', 'Événements automatiques : NHL, NBA, NFL, MLB, foot australien, rugby à XV et à XIII, MMA et F1.'],
   ['22 décembre 2026', 'Tous les sports : fiche par événement avec critères pondérés, graphique et décision.'],
   ['22 décembre 2026', 'Football : fiche détaillée de chaque match avec graphique et décision.'],

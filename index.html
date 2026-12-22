@@ -31,6 +31,10 @@
   .duel i { display:block; background:var(--accent); }
   .duel > div:last-child i { background:#d9822b; }
   .vals { display:flex; justify-content:space-between; gap:8px; }
+  .fiche input, .fiche textarea { max-width:100%; }
+  .fiche textarea { width:100%; font:inherit; background:var(--carte); color:var(--texte); border:1px solid var(--bord); border-radius:8px; }
+  .note { display:flex; justify-content:space-between; gap:8px; align-items:center; margin:4px 0; }
+  .note select { font:inherit; background:var(--carte); color:var(--texte); }
   .verdict { border:2px solid var(--accent); border-radius:8px; padding:8px; margin-top:10px; }
 </style>
 </head>
@@ -55,6 +59,7 @@
   <h2>Journal des mises à jour</h2>
   <ul id="journal"></ul>
 </main>
+<script src="/criteria.js"></script>
 <script>
 const SPORTS = { football:'⚽ Football', rugby:'🏉 Rugby à XV', rugby13:'🏉 Rugby à XIII', tennis:'🎾 Tennis', basket:'🏀 Basket', handball:'🤾 Handball', volley:'🏐 Volley', beachvolley:'🏖️ Beach-volley', nhl:'🏒 NHL', hockey:'🏒 Hockey sur glace', gazon:'🏑 Hockey sur gazon', baseball:'⚾ Baseball', nfl:'🏈 Foot américain', aussie:'🏉 Foot australien', futsal:'⚽ Futsal', beachsoccer:'🏖️ Beach soccer', waterpolo:'🤽 Water-polo', floorball:'🏑 Floorball', netball:'🏐 Netball', tennistable:'🏓 Tennis de table', badminton:'🏸 Badminton', squash:'🎾 Squash', padel:'🎾 Padel', snooker:'🎱 Snooker', flechettes:'🎯 Fléchettes', cricket:'🏏 Cricket', boxe:'🥊 Boxe', mma:'🥋 MMA', judo:'🥋 Judo', echecs:'♟️ Échecs', f1:'🏎️ F1', motogp:'🏍️ MotoGP', rallye:'🚗 Rallye', auto:'🏁 Autres courses auto', cyclisme:'🚴 Cyclisme', golf:'⛳ Golf', athletisme:'🏃 Athlétisme', natation:'🏊 Natation', ski:'⛷️ Ski alpin', nordique:'🎿 Ski nordique', biathlon:'🎯 Biathlon', saut:'🎿 Saut à ski', patinage:'⛸️ Patinage', surf:'🏄 Surf', voile:'⛵ Voile', hippisme:'🏇 Courses hippiques' };
 const WINNER_ONLY = ['cricket', 'boxe', 'mma', 'judo', 'echecs', 'f1', 'motogp', 'rallye', 'auto', 'cyclisme', 'golf', 'athletisme', 'natation', 'ski', 'nordique', 'biathlon', 'saut', 'patinage', 'surf', 'voile', 'hippisme'];
@@ -181,6 +186,73 @@ function inputs(values = {}) {
 
 const shown = p => WINNER_ONLY.includes(sport) ? p.winner : `${p.home_score} - ${p.away_score}`;
 
+const opened = new Set();
+
+function bars(label, names, values, show) {
+  const max = Math.max(...values) || 1;
+  return el('div', { className:'crit' }, el('strong', {}, label),
+    ...names.flatMap((n, i) => [
+      el('div', { className:'vals' }, el('span', {}, n), el('span', {}, show(values[i]))),
+      el('div', { className:'duel', style:'grid-template-columns:1fr' },
+        el('div', { style:'justify-content:flex-start' }, el('i', { style:`width:${Math.round(values[i] / max * 100)}%;background:var(--accent)` })))]));
+}
+
+function result(names, notes) {
+  const { criteria } = FORECAST.F[sport];
+  const { p, pn, scores } = FORECAST.compute(sport, notes);
+  const best = Math.max(...p), who = names[p.indexOf(best)];
+  const duo = names.length === 2, high = duo ? .65 : .5, low = duo ? .55 : .35;
+  const text = best >= high ? `Décision : ${who} (${pc(best)}).`
+    : best >= low ? `Décision : ${who} (${pc(best)}), avec prudence.`
+    : `Décision : s'abstenir, trop serré (meilleur : ${who}, ${pc(best)}).`;
+  return [
+    bars('Chances de gagner', names, p, pc),
+    ...criteria.map(([label, w], i) => bars(`${label} (poids ${w})`, names, notes.map(n => n[i]), x => x + '/10')),
+    el('div', { className:'verdict' }, el('strong', {}, text),
+      ...(pn ? [el('div', {}, `Match nul estimé : ${pc(pn)}.`)] : []),
+      el('div', { className:'doux' }, `Note globale : ${names.map((n, i) => `${n} ${dec(scores[i])}`).join(' ; ')}. Calculée à partir de tes notes, sans garantie.`))
+  ];
+}
+
+function fiche(m) {
+  const { criteria } = FORECAST.F[sport], solo = WINNER_ONLY.includes(sport);
+  const saved = m.fiche && m.fiche.notes[0].length === criteria.length ? m.fiche : null;
+  const box = el('details', { className:'fiche match', open: opened.has(m.id) }, el('summary', {}, 'Fiche et pronostic de l’algorithme'));
+  box.ontoggle = () => box.open ? opened.add(m.id) : opened.delete(m.id);
+  const zone = el('div');
+  const build = (names, notes) => {
+    const rows = names.map((n, p) => criteria.map((c, i) => {
+      const s = el('select', { required:true }, el('option', { value:'' }, '–'),
+        ...Array.from({ length:10 }, (_, k) => el('option', { value:String(k + 1) }, String(k + 1))));
+      s.value = notes?.[p]?.[i] ?? '';
+      return s;
+    }));
+    const form = el('form', {}, el('p', { className:'doux' }, 'Note chaque critère de 1 (faible) à 10 (très fort).'),
+      ...names.flatMap((n, p) => [el('h2', {}, n), ...criteria.map(([label], i) => el('label', { className:'note' }, label, rows[p][i]))]),
+      el('button', {}, 'Calculer et enregistrer'));
+    form.onsubmit = e => {
+      e.preventDefault();
+      opened.add(m.id);
+      send({ action:'fiche', id:m.id, names, notes: rows.map(r => r.map(s => Number(s.value))) });
+    };
+    zone.replaceChildren(...(saved ? result(saved.names, saved.notes) : []), form);
+  };
+  if (!solo) build([m.title, m.away], saved?.notes);
+  else {
+    const list = el('textarea', { rows:3, required:true, placeholder:'Participants, un par ligne (2 à 8)', value: saved ? saved.names.join('\n') : '' });
+    const ok = el('button', { type:'button' }, 'Noter ces participants');
+    ok.onclick = () => {
+      const names = list.value.split('\n').map(x => x.trim()).filter(Boolean);
+      if (names.length < 2 || names.length > 8) return alert('Indique 2 à 8 participants, un par ligne.');
+      build(names, saved && names.join() === saved.names.join() ? saved.notes : null);
+    };
+    box.append(list, ok);
+    if (saved) build(saved.names, saved.notes);
+  }
+  box.append(zone);
+  return box;
+}
+
 function card(m) {
   const done = WINNER_ONLY.includes(sport) ? m.winner : m.home_score != null;
   const box = el('div', { className:'card' },
@@ -198,6 +270,7 @@ function card(m) {
     };
     box.append(form);
   }
+  box.append(fiche(m));
   return box;
 }
 
@@ -231,6 +304,7 @@ $('add').onsubmit = async e => {
 };
 // Ajouter les nouveautés en haut de la liste.
 const JOURNAL = [
+  ['22 décembre 2026', 'Tous les sports : fiche par événement avec critères pondérés, graphique et décision.'],
   ['22 décembre 2026', 'Football : fiche détaillée de chaque match avec graphique et décision.'],
   ['21 décembre 2026', 'Football : pronostics calculés sur les matchs réels, mis à jour deux fois par jour.'],
   ['21 décembre 2026', 'Ouverture du code de Forecast : onglets par sport (46 au total, dont la NHL), pronostics et classement.'],

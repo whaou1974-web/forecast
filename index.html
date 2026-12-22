@@ -44,7 +44,7 @@
   <nav id="tabs" role="tablist"></nav>
   <p id="msg" class="doux" role="status"></p>
     <section id="foot" hidden>
-      <h2>Pronostics de l'algorithme</h2>
+      <h2>Pronostics automatiques</h2>
       <p id="footinfo" class="doux"></p>
       <div id="footlist"></div>
     </section>
@@ -147,13 +147,52 @@ function details(m) {
   ];
 }
 
+const AUTO = ['nhl', 'basket', 'nfl', 'baseball', 'aussie', 'rugby', 'rugby13', 'mma', 'f1'];
+const when = d => new Date(d).toLocaleString('fr-FR', { dateStyle:'medium', timeStyle:'short' });
+
+function autoCard(e) {
+  const best = e.p ? Math.max(...e.p) : 0, who = e.p ? e.names[e.p.indexOf(best)] : '';
+  const duo = e.names.length === 2;
+  const decision = !e.p ? 'Pas de pronostic : bilans indisponibles.'
+    : e.sample < 5 ? `Pas de décision : trop peu de matchs joués (tendance : ${who}).`
+    : best >= (duo ? .65 : .5) ? `Décision : ${who} (${pc(best)}).`
+    : best >= (duo ? .55 : .35) ? `Décision : ${who} (${pc(best)}), avec prudence.`
+    : `Décision : s'abstenir, trop serré (tendance : ${who}, ${pc(best)}).`;
+  return el('details', { className:'match' },
+    el('summary', {}, el('strong', {}, e.title), el('br'), el('span', { className:'doux' }, when(e.date))),
+    ...(e.p ? [bars('Chances de gagner', e.names, e.p, pc)] : []),
+    el('div', { className:'crit' }, el('strong', {}, sport === 'f1' ? 'Points au championnat' : duo && sport !== 'mma' ? 'Bilan de la saison (domicile en premier)' : 'Bilan'),
+      ...e.names.map((n, i) => el('div', { className:'vals' }, el('span', {}, n), el('span', {}, e.records[i] ?? '–')))),
+    el('div', { className:'verdict' }, el('strong', {}, decision),
+      el('div', { className:'doux' }, (sport === 'f1' ? 'Calcul basé sur les points au championnat, 8 premiers pilotes.' : 'Calcul basé sur les bilans' + (sport === 'mma' ? '.' : ' et l’avantage du terrain.')) + ' Blessures et absences non prises en compte. Aucun résultat garanti.')));
+}
+
+async function loadAuto(current) {
+  $('footinfo').textContent = 'Chargement…';
+  $('footlist').replaceChildren();
+  try {
+    const r = await fetch('/api/auto?sport=' + current);
+    const data = await r.json().catch(() => ({}));
+    if (current !== sport) return;
+    if (!r.ok || !data.events) throw new Error(data.error || 'Erreur ' + r.status);
+    if (data.error) throw new Error('Source indisponible pour le moment.');
+    $('footinfo').textContent = !data.updated_at ? 'Première mise à jour en cours, recharge dans une minute.'
+      : `Mis à jour le ${when(data.updated_at)}. Données : ${current === 'f1' ? 'Jolpica' : 'ESPN'}.` + (data.events.length ? '' : ' Aucun événement dans les prochains jours (intersaison ou trêve).');
+    $('footlist').replaceChildren(...data.events.slice(0, 60).map(e => el('div', { className:'card' }, autoCard(e))));
+  } catch (e) {
+    if (current === sport) $('footinfo').textContent = e.message;
+  }
+}
+
 async function loadFoot() {
-  $('foot').hidden = sport !== 'football';
+  $('foot').hidden = sport !== 'football' && !AUTO.includes(sport);
+  if (AUTO.includes(sport)) return loadAuto(sport);
   if (sport !== 'football') return;
   $('footinfo').textContent = 'Chargement…';
   try {
     const r = await fetch('/api/foot');
     const data = await r.json().catch(() => ({}));
+    if (sport !== 'football') return;
     if (!r.ok || !data.competitions) throw new Error(data.error || 'Pronostics indisponibles.');
     $('footinfo').textContent = data.updated_at
       ? `Mis à jour le ${new Date(data.updated_at).toLocaleString('fr-FR', { dateStyle:'medium', timeStyle:'short' })}. Données : football-data.org. Estimations statistiques, sans garantie.`
@@ -304,6 +343,7 @@ $('add').onsubmit = async e => {
 };
 // Ajouter les nouveautés en haut de la liste.
 const JOURNAL = [
+  ['22 décembre 2026', 'Événements automatiques : NHL, NBA, NFL, MLB, foot australien, rugby à XV et à XIII, MMA et F1.'],
   ['22 décembre 2026', 'Tous les sports : fiche par événement avec critères pondérés, graphique et décision.'],
   ['22 décembre 2026', 'Football : fiche détaillée de chaque match avec graphique et décision.'],
   ['21 décembre 2026', 'Football : pronostics calculés sur les matchs réels, mis à jour deux fois par jour.'],

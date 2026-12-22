@@ -4,7 +4,8 @@ import { createFootHandler, readToken } from '../lib/foot.js';
 let handler;
 
 export default async function (req, res) {
-  const { DATABASE_URL, FOOTBALL_DATA_TOKEN } = process.env;
+  const { FOOTBALL_DATA_TOKEN } = process.env;
+  const DATABASE_URL = process.env.DATABASE_URL || process.env.DATABASE_DATABASE_URL || process.env.POSTGRES_URL;
   if (!DATABASE_URL) {
     return res.status(500).json({ error: 'Variable DATABASE_URL à définir dans Vercel.' });
   }

@@ -22,6 +22,16 @@
   input[type=number] { width:70px; }
   ol { padding-left:20px; }
   #msg { min-height:1.4em; }
+  summary { cursor:pointer; }
+  .match { border-top:1px solid var(--bord); padding:10px 0; }
+  .crit { margin:10px 0; font-size:.9rem; }
+  .duel { display:grid; grid-template-columns:1fr 1fr; gap:4px; }
+  .duel > div { display:flex; height:10px; background:var(--bord); border-radius:5px; overflow:hidden; }
+  .duel > div:first-child { justify-content:flex-end; }
+  .duel i { display:block; background:var(--accent); }
+  .duel > div:last-child i { background:#d9822b; }
+  .vals { display:flex; justify-content:space-between; gap:8px; }
+  .verdict { border:2px solid var(--accent); border-radius:8px; padding:8px; margin-top:10px; }
 </style>
 </head>
 <body>
@@ -88,6 +98,50 @@ async function load() {
   }
 }
 
+const pc = x => Math.round(x * 100) + ' %';
+const dec = x => x == null ? '–' : x.toFixed(2).replace('.', ',');
+
+// Une ligne du graphique : domicile à gauche (vert), extérieur à droite (orange).
+function crit(label, h, a, show = dec) {
+  const max = Math.max(h ?? 0, a ?? 0) || 1;
+  const bar = v => el('div', {}, el('i', { style: `width:${Math.round((v ?? 0) / max * 100)}%` }));
+  return el('div', { className:'crit' },
+    el('div', { className:'vals' }, el('span', {}, show(h)), el('strong', {}, label), el('span', {}, show(a))),
+    el('div', { className:'duel' }, bar(h), bar(a)));
+}
+
+function verdict(m) {
+  const best = Math.max(m.p1, m.pn, m.p2);
+  const pick = best === m.p1 ? `victoire ${m.home}` : best === m.p2 ? `victoire ${m.away}` : 'match nul';
+  if (m.sample < 5) return `Pas de décision : trop peu de matchs joués (tendance : ${pick}).`;
+  if (best >= 0.55) return `Décision : ${pick} (${pc(best)}).`;
+  if (best >= 0.45) return `Décision : ${pick} (${pc(best)}), avec prudence.`;
+  return `Décision : s'abstenir, match trop serré (tendance : ${pick}, ${pc(best)}).`;
+}
+
+function details(m) {
+  if (!m.teams) return [el('p', { className:'doux' }, 'Détail disponible après la prochaine mise à jour (recharge dans quelques minutes).')];
+  const [h, a] = m.teams;
+  const points = f => f ? [...f].reduce((s, r) => s + (r === 'V' ? 3 : r === 'N' ? 1 : 0), 0) : null;
+  const gap = m.goals[0] - m.goals[1];
+  return [
+    el('p', { className:'vals' }, el('strong', {}, m.home), el('strong', {}, m.away)),
+    crit('Chances de gagner', m.p1, m.p2, pc),
+    crit('Buts attendus', m.goals[0], m.goals[1]),
+    crit('Buts marqués par match', h.scored, a.scored),
+    crit('Buts encaissés (moins = mieux)', h.conceded, a.conceded),
+    crit('Force d’attaque (1 = moyenne)', h.attack, a.attack),
+    crit('Fragilité défensive (moins = mieux)', h.defence, a.defence),
+    crit('Effet du terrain (buts moyens)', m.advantage[0], m.advantage[1]),
+    crit('Points sur les 5 derniers (info)', points(h.form), points(a.form), x => x == null ? '–' : String(x)),
+    el('p', { className:'doux' }, `Forme, du plus ancien au plus récent : ${h.form || '–'} / ${a.form || '–'} (V victoire, N nul, D défaite). Matchs pris en compte : ${h.played} / ${a.played}.`),
+    el('div', { className:'verdict' },
+      el('strong', {}, verdict(m)),
+      el('div', {}, `Nul : ${pc(m.pn)}. Score le plus probable : ${m.score[0]}-${m.score[1]}. Écart de buts attendu : ${dec(Math.abs(gap))} pour ${gap >= 0 ? m.home : m.away}.`),
+      el('div', { className:'doux' }, 'La forme récente n’entre pas dans le calcul. Blessures et compositions non prises en compte. Aucun résultat n’est garanti.'))
+  ];
+}
+
 async function loadFoot() {
   $('foot').hidden = sport !== 'football';
   if (sport !== 'football') return;
@@ -99,15 +153,15 @@ async function loadFoot() {
     $('footinfo').textContent = data.updated_at
       ? `Mis à jour le ${new Date(data.updated_at).toLocaleString('fr-FR', { dateStyle:'medium', timeStyle:'short' })}. Données : football-data.org. Estimations statistiques, sans garantie.`
       : 'Première mise à jour en cours, recharge dans une minute.';
-    const pc = x => Math.round(x * 100) + ' %';
     $('footlist').replaceChildren(...data.competitions.map((c, i) =>
       el('details', { className:'card', open: i === 0 },
         el('summary', {}, `${c.name} (${c.matches.length})`),
-        ...c.matches.map(m => el('p', {},
-          el('strong', {}, `${m.home} - ${m.away}`), el('br'),
-          el('span', { className:'doux' }, new Date(m.date).toLocaleString('fr-FR', { dateStyle:'medium', timeStyle:'short' })), el('br'),
-          `1 : ${pc(m.p1)} · N : ${pc(m.pn)} · 2 : ${pc(m.p2)} · score probable ${m.score[0]}-${m.score[1]}`,
-          ...(m.sample < 5 ? [el('br'), el('span', { className:'doux' }, 'Peu de matchs joués : fiabilité faible.')] : []))))));
+        ...c.matches.map(m => el('details', { className:'match' },
+          el('summary', {},
+            el('strong', {}, `${m.home} - ${m.away}`), el('br'),
+            el('span', { className:'doux' }, new Date(m.date).toLocaleString('fr-FR', { dateStyle:'medium', timeStyle:'short' })), el('br'),
+            `1 : ${pc(m.p1)} · N : ${pc(m.pn)} · 2 : ${pc(m.p2)}`),
+          ...details(m))))));
   } catch (e) {
     $('footinfo').textContent = e.message;
     $('footlist').replaceChildren();
@@ -177,6 +231,7 @@ $('add').onsubmit = async e => {
 };
 // Ajouter les nouveautés en haut de la liste.
 const JOURNAL = [
+  ['22 décembre 2026', 'Football : fiche détaillée de chaque match avec graphique et décision.'],
   ['21 décembre 2026', 'Football : pronostics calculés sur les matchs réels, mis à jour deux fois par jour.'],
   ['21 décembre 2026', 'Ouverture du code de Forecast : onglets par sport (46 au total, dont la NHL), pronostics et classement.'],
 ];

@@ -163,6 +163,7 @@ function nhlCard(e) {
       el('span', {}, e.level ? `${e.level} · ${e.names[e.side]}` : 'Pas de choix')),
     el('div', { className:'verdict' }, el('strong', {}, text),
       el('div', {}, `Critères : ${e.names[0]} ${e.score[0]} · ${e.names[1]} ${e.score[1]}`)),
+    bars('Critères remportés', e.names, e.score, x => String(x)),
     el('div', { className:'crits' }, ...e.criteria.map(c => el('div', { className: c.pick ? 'win' : '' },
       el('div', { className:'doux' }, c.label),
       el('strong', {}, c.pick === 1 ? e.names[0] : c.pick === -1 ? e.names[1] : 'Neutre'),
